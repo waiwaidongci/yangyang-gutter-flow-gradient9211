@@ -11,13 +11,22 @@ INPUTS = ("basket_fill_pct", "canopy_cover_pct", "bend_count", "slope_pct", "flu
 SEED = 5111
 
 
-def predict(learn, target):
+def fit(learn):
+    """Fit the shared predictor so comparisons replay the exact same model."""
     model = GradientBoostingRegressor(
         loss="huber", n_estimators=145, max_depth=2, min_samples_leaf=5, learning_rate=.055,
         random_state=SEED,
     )
     model.fit(matrix(learn, INPUTS), [row["flow_lpm"] for row in learn])
+    return model
+
+
+def estimate(model, target):
     return np.maximum(0, model.predict(matrix(target, INPUTS)))
+
+
+def predict(learn, target):
+    return estimate(fit(learn), target)
 
 
 def evaluate(rows, params):

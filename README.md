@@ -55,6 +55,18 @@ curl --fail http://127.0.0.1:18326/api/auth/login \
 
 审核通过后 `capacity` 表示当班可做的地面出水复验数。先安排测量范围之外的点，再按流量缺口和步行时间排序。记录分区复验计数、未排项及常规通过项总数，支持零容量仅取剩余清单。
 
+## 模型换班（盲测接管）
+
+换模型用同一批盲测点比较平均绝对误差，流程分四步：
+
+1. `GET /api/model-comparisons/incumbent` 查看在岗模型。首次由审核员 `PUT /api/model-comparisons/incumbent` 指定 `run_id`；此后在岗模型只能经批准更换。
+2. 分析员以 `POST /api/model-comparisons` 提交 `dataset_id` 与 `challenger_run_id`（可带 `Idempotency-Key`）。服务端排除所有模型训练过的汇流口——任何已导入批次里 `observed=1` 的行，以及任何比较里已揭晓实测的点；判重按输入特征指纹而非编号，所以换编号也照样排除。候选不足 `required_points` 时返回 409 `insufficient_blind_points`，只能等新点。定点、两边的预测和 `lock_sha256` 在揭晓前写入，重试复用同一份。
+3. `GET /api/model-comparisons/{id}/window` 只读定点清单和两边预测，不含任何实测。`POST /api/model-comparisons/{id}/reveal` 追加实测；点必须属于已锁清单、输入特征与锁定值一致且 `observed=1`。重复揭晓同一点返回 409，定点清单不变。
+4. 揭晓满 `required_points` 后状态转 `ready`。审核员 `PUT /api/model-comparisons/{id}/review` 写入 `approve`/`reject`。批准要求差额更低、且挑战者自身仍过原门槛 `holdout_gutter_mae_lpm <= 3.1`；否则 409。
+
+并发签审时先获批的比较接管，其余针对旧在岗模型的未决比较转为 `stale`，旧比较记录仍可回读。旧比较若要再签，须对新在岗模型重新 `POST` 以锁定新的定点，并用未揭晓过实测的点参与比较。`GET /api/model-comparisons/{id}` 返回任意历史比较的完整记录。
+
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。

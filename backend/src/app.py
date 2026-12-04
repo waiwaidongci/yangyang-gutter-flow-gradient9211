@@ -9,11 +9,12 @@ from src.cache import client
 from src.config import settings
 from src.database import migrate, pool
 from src.domain import contract
+from src.domain.comparison import DEFAULT_POINTS
 from src.enums import Role
 from src.errors import configure_errors
 from src.middleware import limit_body, request_context
 from src.models import audit
-from src.routes import auth, datasets, reviews, runs
+from src.routes import auth, comparisons, datasets, reviews, runs
 from src.security import require
 
 
@@ -39,7 +40,7 @@ app = FastAPI(title=contract.TITLE, description=contract.WORKFLOW, version="1.0.
 configure_errors(app)
 app.middleware("http")(limit_body)
 app.middleware("http")(request_context)
-for router in (auth.router, datasets.router, runs.router, reviews.router):
+for router in (auth.router, datasets.router, runs.router, reviews.router, comparisons.router):
     app.include_router(router, prefix="/api")
 
 
@@ -60,6 +61,16 @@ def workflow():
         "observation": contract.Observation.model_json_schema(),
         "parameters": contract.Parameters.model_json_schema(),
         "handoff_rule": contract.RULE, "handoff_route": "/api/runs/{run_id}/release/ground-outlet-recheck-roster",
+        "replacement": {
+            "incumbent_route": "/api/model-comparisons/incumbent",
+            "comparison_route": "/api/model-comparisons",
+            "default_blind_points": DEFAULT_POINTS,
+            "rule": ("Exclude every outlet any model has seen (observed rows in any batch, matched by "
+                     "input profile so renaming does not re-qualify). Lock points and both predictions "
+                     "before revealing measurements; reveals are append-only. The first approved "
+                     "comparison replaces the in-service model and retires its rivals as stale."),
+            "retire_rule": "Stale comparisons stay readable; re-arm against the new incumbent with unrevealed points.",
+        },
     }
 
 
